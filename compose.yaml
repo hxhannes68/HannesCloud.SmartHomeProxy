@@ -26,7 +26,7 @@ services:
 
   # Live view, talk-back and the stream the clips are recorded from (see go2rtc/go2rtc.yaml).
   go2rtc:
-    image: alexxit/go2rtc:1.9.9
+    image: alexxit/go2rtc:1.9.15
     restart: unless-stopped
     environment:
       - TZ=Europe/Berlin

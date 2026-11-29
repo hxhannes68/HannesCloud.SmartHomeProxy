@@ -4,11 +4,12 @@
 # only what go2rtc needs — never the proxy's secrets.env.
 api:
   # Only inside the compose network: the proxy hands it the live view's WebRTC offers, which
-  # reach the proxy over NATS. Never publish this port: with the login, /api/config still shows
-  # the camera password (go2rtc 1.9.9 has no way to limit the API to /api/webrtc).
+  # reach the proxy over NATS. Login, and nothing but /api/webrtc: /api/config would show the
+  # camera password, /api/streams would let anyone add exec: sources.
   listen: ":1984"
   username: proxy
   password: ${Go2Rtc__ApiPassword}
+  allow_paths: [/api/webrtc]
 
 rtsp:
   # Only inside the compose network: the proxy records clips from here. Not published.
