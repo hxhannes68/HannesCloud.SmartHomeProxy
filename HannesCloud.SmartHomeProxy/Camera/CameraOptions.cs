@@ -15,6 +15,12 @@ public class CameraOptions
     public string Password { get; set; } = string.Empty;
 
     /// <summary>
+    /// SHA-256 fingerprint of the camera's self-signed HTTPS certificate. Snapshots only work
+    /// once it is set; a mismatch is logged with the fingerprint seen.
+    /// </summary>
+    public string CertificateSha256 { get; set; } = string.Empty;
+
+    /// <summary>
     /// ONVIF detections that are forwarded, matched against the end of the topic
     /// (<c>tns1:RuleEngine/MyRuleDetector/PeopleDetect</c>). Plain motion is left out on purpose:
     /// leaves, shadows and headlights trigger it all day. Which of these push is decided in the
@@ -50,4 +56,9 @@ public class CameraOptions
 
     /// <summary>go2rtc's API inside the compose network, for the live view's WebRTC answers.</summary>
     public string Go2RtcApiUrl { get; set; } = "http://go2rtc:1984";
+
+    public string Go2RtcApiUser { get; set; } = "proxy";
+
+    /// <summary>Bound from <c>Go2Rtc__ApiPassword</c> (see Program), the same value as in go2rtc.env.</summary>
+    public string Go2RtcApiPassword { get; set; } = string.Empty;
 }

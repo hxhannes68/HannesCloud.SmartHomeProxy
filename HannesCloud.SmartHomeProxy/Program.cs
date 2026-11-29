@@ -88,6 +88,9 @@ finally
 static void AddCamera(WebApplicationBuilder builder)
 {
     builder.Services.Configure<CameraOptions>(builder.Configuration.GetSection("Camera"));
+    // Named like go2rtc.env's variable, so the same value is easy to keep in step in both files.
+    builder.Services.PostConfigure<CameraOptions>(o =>
+        o.Go2RtcApiPassword = builder.Configuration["Go2Rtc:ApiPassword"] ?? o.Go2RtcApiPassword);
     if (string.IsNullOrEmpty(builder.Configuration["Camera:Host"]))
     {
         Log.Information("Camera:Host not configured — camera events off");
@@ -95,12 +98,11 @@ static void AddCamera(WebApplicationBuilder builder)
     }
 
     builder.Services.AddHttpClient<OnvifEventClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
+    // The camera's self-signed certificate, pinned by its fingerprint (Camera__CertificateSha256).
     builder.Services.AddHttpClient<CameraSnapshotClient>(client => client.Timeout = TimeSpan.FromSeconds(10))
-        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-        {
-            // The camera's own self-signed certificate; this client talks to nothing else.
-            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
-        });
+        .ConfigurePrimaryHttpMessageHandler(sp => CameraCertificate.Handler(
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<CameraOptions>>().Value,
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(CameraCertificate))));
     builder.Services.AddHostedService<CameraEventWorker>();
 
     // Live view signalling arrives over NATS, so it needs the NATS connection too.

@@ -170,3 +170,39 @@ public class CameraOptionsTests
         new CameraOptions().EffectiveTopics.ShouldBe(CameraOptions.DefaultTopics);
     }
 }
+
+public class CameraSnapshotSecurityTests
+{
+    [Fact]
+    public void Reads_the_session_token_from_the_login_answer()
+    {
+        var lease = ReolinkLogin.ParseToken("""[{"cmd":"Login","code":0,"value":{"Token":{"leaseTime":3600,"name":"abc123"}}}]""");
+
+        lease.ShouldNotBeNull();
+        lease.Value.Token.ShouldBe("abc123");
+        lease.Value.Lease.ShouldBe(TimeSpan.FromHours(1));
+    }
+
+    [Fact]
+    public void A_refused_login_gives_no_token()
+    {
+        ReolinkLogin.ParseToken("""[{"cmd":"Login","code":1,"error":{"detail":"login failed","rspCode":-7}}]""").ShouldBeNull();
+    }
+
+    [Fact]
+    public void Only_the_pinned_certificate_is_trusted()
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=camera", key,
+            System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var camera = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        var fingerprint = CameraCertificate.Fingerprint(camera);
+        var opensslStyle = string.Join(":", Enumerable.Range(0, fingerprint.Length / 2).Select(i => fingerprint.Substring(i * 2, 2)));
+
+        CameraCertificate.Matches(camera, opensslStyle).ShouldBeTrue();
+        CameraCertificate.Matches(camera, fingerprint.ToLowerInvariant()).ShouldBeTrue();
+        CameraCertificate.Matches(camera, new string('A', 64)).ShouldBeFalse();
+        CameraCertificate.Matches(camera, "").ShouldBeFalse();
+        CameraCertificate.Matches(null, fingerprint).ShouldBeFalse();
+    }
+}

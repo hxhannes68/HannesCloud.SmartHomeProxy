@@ -31,7 +31,9 @@ services:
     environment:
       - TZ=Europe/Berlin
     env_file:
-      - secrets.env
+      # Only the camera login, the LAN address and the API password — not the proxy's
+      # secrets.env with Home Assistant, Auth0 and NATS credentials.
+      - go2rtc.env
     ports:
       # WebRTC media. Forward 8555 TCP+UDP on the router for the live view from outside.
       - "8555:8555/tcp"

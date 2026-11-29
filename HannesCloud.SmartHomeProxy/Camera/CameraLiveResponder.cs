@@ -38,11 +38,7 @@ public class CameraLiveResponder(
 
     private async Task ServeAsync(string subject, CancellationToken ct)
     {
-        await using var connection = new NatsConnection(new NatsOpts
-        {
-            Url = natsOptions.Value.Url,
-            SerializerRegistry = NatsJsonSerializerRegistry.Default,
-        });
+        await using var connection = new NatsConnection(natsOptions.Value.ToNatsOpts());
         logger.LogInformation("Camera live signalling listening on {Subject}", subject);
 
         await foreach (var msg in connection.SubscribeAsync<CameraLiveOffer>(subject, cancellationToken: ct))
@@ -64,8 +60,14 @@ public class CameraLiveResponder(
             var http = httpClientFactory.CreateClient(nameof(CameraLiveResponder));
             var stream = offer.Hd ? "door" : "door_sub";
             var url = $"{cameraOptions.Value.Go2RtcApiUrl.TrimEnd('/')}/api/webrtc?src={stream}";
-            using var content = new StringContent(offer.Sdp, Encoding.UTF8, "application/sdp");
-            using var response = await http.PostAsync(url, content, ct);
+            var camera = cameraOptions.Value;
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(offer.Sdp, Encoding.UTF8, "application/sdp"),
+            };
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
+                Convert.ToBase64String(Encoding.UTF8.GetBytes($"{camera.Go2RtcApiUser}:{camera.Go2RtcApiPassword}")));
+            using var response = await http.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {

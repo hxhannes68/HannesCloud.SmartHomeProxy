@@ -8,3 +8,4 @@ logs/
 # Secrets – never commit
 **/appsettings.Development.json
 secrets.env
+go2rtc.env

@@ -60,11 +60,7 @@ public class NatsConsumerService(
     private async Task RunAsync(string streamName, Dictionary<string, Func<string, CancellationToken, Task>> handlers,
         CancellationToken stoppingToken)
     {
-        await using var connection = new NatsConnection(new NatsOpts
-        {
-            Url = natsOptions.Value.Url,
-            SerializerRegistry = NatsJsonSerializerRegistry.Default
-        });
+        await using var connection = new NatsConnection(natsOptions.Value.ToNatsOpts());
         var jetStream = new NatsJSContext(connection);
 
         await EnsureStreamAsync(jetStream, streamName, handlers.Keys, stoppingToken);
