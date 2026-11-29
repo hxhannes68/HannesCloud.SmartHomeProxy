@@ -115,3 +115,38 @@ public class OnvifEventClientTests
         header.ShouldNotContain("secret<");
     }
 }
+
+public class ClipWindowTests
+{
+    private static readonly DateTimeOffset T0 = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+
+    private static BufferSegment Segment(int offset) => new($"{T0.ToUnixTimeSeconds() + offset}.ts", T0.ToUnixTimeSeconds() + offset);
+
+    [Fact]
+    public void Starts_with_the_segment_running_at_the_pre_roll()
+    {
+        // Segments at -8, -6, -4 … +20; the clip starts 5 s before the detection.
+        var segments = Enumerable.Range(-4, 15).Select(i => Segment(i * 2)).ToList();
+
+        var clip = ClipWindow.Select(segments, T0.AddSeconds(-5), T0.AddSeconds(10));
+
+        clip.First().StartUnixSeconds.ShouldBe(T0.ToUnixTimeSeconds() - 6);
+        clip.Last().StartUnixSeconds.ShouldBe(T0.ToUnixTimeSeconds() + 10);
+    }
+
+    [Fact]
+    public void Leaves_out_the_segment_ffmpeg_is_still_writing()
+    {
+        var segments = new[] { Segment(0), Segment(2), Segment(4) };
+
+        var clip = ClipWindow.Select(segments, T0, T0.AddSeconds(30));
+
+        clip.Select(s => s.StartUnixSeconds - T0.ToUnixTimeSeconds()).ShouldBe([0L, 2L]);
+    }
+
+    [Fact]
+    public void An_empty_buffer_gives_no_clip()
+    {
+        ClipWindow.Select([Segment(0)], T0, T0.AddSeconds(10)).ShouldBeEmpty();
+    }
+}

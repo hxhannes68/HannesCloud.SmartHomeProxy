@@ -46,7 +46,8 @@ if (!string.IsNullOrEmpty(cloudBaseUrl))
     builder.Services.AddHttpClient<SmartHomeCloudClient>((_, client) =>
     {
         client.BaseAddress = new Uri(cloudBaseUrl.TrimEnd('/') + "/");
-        client.Timeout = TimeSpan.FromSeconds(15);
+        // Long enough for a camera clip over the home uplink; the state batches are tiny.
+        client.Timeout = TimeSpan.FromMinutes(5);
     });
     builder.Services.AddSingleton<Auth0TokenProvider>();
     AddCamera(builder);
@@ -101,4 +102,14 @@ static void AddCamera(WebApplicationBuilder builder)
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
         });
     builder.Services.AddHostedService<CameraEventWorker>();
+
+    // Always registered; it does nothing without a record stream.
+    builder.Services.AddSingleton<ClipRecorder>();
+    if (string.IsNullOrEmpty(builder.Configuration["Camera:RecordStreamUrl"]))
+    {
+        Log.Information("Camera:RecordStreamUrl empty — no clips are recorded");
+        return;
+    }
+
+    builder.Services.AddHostedService<SegmentBuffer>();
 }

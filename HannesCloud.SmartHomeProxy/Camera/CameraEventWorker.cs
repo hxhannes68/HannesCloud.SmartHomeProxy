@@ -5,12 +5,14 @@ namespace HannesCloud.SmartHomeProxy.Camera;
 
 /// <summary>
 /// Listens to the camera's ONVIF detections and forwards each new one to the cloud with a
-/// snapshot. A lost subscription (camera reboot, network gap) is set up again after a pause.
+/// snapshot, then has the clip recorded. A lost subscription (camera reboot, network gap) is
+/// set up again after a pause.
 /// </summary>
 public class CameraEventWorker(
     OnvifEventClient onvif,
     CameraSnapshotClient snapshots,
     SmartHomeCloudClient cloud,
+    ClipRecorder recorder,
     IOptions<CameraOptions> options,
     TimeProvider time,
     ILogger<CameraEventWorker> logger) : BackgroundService
@@ -90,6 +92,12 @@ public class CameraEventWorker(
 
     private async Task HandleAsync(OnvifDetection detection, CancellationToken ct)
     {
+        // Someone still in front of the camera keeps a running clip going, cooldown or not.
+        if (detection.Active && this.filter.Match(detection.Topic) is not null)
+        {
+            recorder.Extend();
+        }
+
         var now = time.GetUtcNow();
         var type = this.filter.Accept(detection, now);
         if (type is null)
@@ -100,7 +108,13 @@ public class CameraEventWorker(
         logger.LogInformation("Camera {Name}: {Type} detected", options.Value.Name, type);
         var snapshot = await snapshots.TakeAsync(ct);
         var camera = options.Value;
-        await cloud.SendCameraEventAsync(new CameraEvent(camera.CameraId, camera.Name, type, now, snapshot), ct);
+        var eventId = await cloud.SendCameraEventAsync(new CameraEvent(camera.CameraId, camera.Name, type, now, snapshot), ct);
+        if (eventId is null)
+        {
+            return;
+        }
+
+        recorder.Start(eventId.Value);
     }
 
     private async Task UnsubscribeQuietlyAsync(string? subscription)

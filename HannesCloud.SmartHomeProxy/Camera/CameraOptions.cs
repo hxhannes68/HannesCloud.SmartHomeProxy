@@ -17,10 +17,25 @@ public class CameraOptions
     /// <summary>
     /// ONVIF detections that are forwarded, matched against the end of the topic
     /// (<c>tns1:RuleEngine/MyRuleDetector/PeopleDetect</c>). Plain motion is left out on purpose:
-    /// leaves, shadows and headlights trigger it all day.
+    /// leaves, shadows and headlights trigger it all day. Which of these push is decided in the
+    /// cloud's camera settings; all of them are recorded.
     /// </summary>
-    public List<string> Topics { get; set; } = ["PeopleDetect", "Package", "Visitor"];
+    public List<string> Topics { get; set; } = ["PeopleDetect", "Package", "Visitor", "DogCatDetect", "VehicleDetect"];
 
     /// <summary>How long one detection type stays quiet after it was forwarded.</summary>
     public int CooldownSeconds { get; set; } = 30;
+
+    /// <summary>Stream the clips are recorded from (go2rtc's copy of the main stream). Empty: no clips.</summary>
+    public string RecordStreamUrl { get; set; } = "rtsp://go2rtc:8554/door";
+
+    /// <summary>Seconds before the detection a clip starts with, taken from the rolling buffer.</summary>
+    public int PreRollSeconds { get; set; } = 6;
+
+    /// <summary>Seconds after the last detection a clip runs on.</summary>
+    public int PostRollSeconds { get; set; } = 15;
+
+    /// <summary>Longest clip; a detection that never ends must not record forever.</summary>
+    public int MaxClipSeconds { get; set; } = 120;
+
+    public string BufferDirectory { get; set; } = Path.Combine(Path.GetTempPath(), "camera-buffer");
 }
