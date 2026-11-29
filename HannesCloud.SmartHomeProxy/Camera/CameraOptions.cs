@@ -47,4 +47,7 @@ public class CameraOptions
     public int MaxClipSeconds { get; set; } = 120;
 
     public string BufferDirectory { get; set; } = Path.Combine(Path.GetTempPath(), "camera-buffer");
+
+    /// <summary>go2rtc's API inside the compose network, for the live view's WebRTC answers.</summary>
+    public string Go2RtcApiUrl { get; set; } = "http://go2rtc:1984";
 }

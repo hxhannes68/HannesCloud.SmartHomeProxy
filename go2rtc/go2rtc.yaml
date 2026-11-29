@@ -2,11 +2,9 @@
 # view (with sound and talk-back) and serves the stream the proxy records clips from, so the
 # camera only ever sees one connection per stream. Values come from secrets.env.
 api:
-  # Reached by the SmartHome service over Tailscale for WebRTC signalling. Basic auth, so the
-  # port can be published without handing the camera to everyone on the LAN.
+  # Only inside the compose network: the proxy hands it the live view's WebRTC offers, which
+  # reach the proxy over NATS. Not published, so it needs no login of its own.
   listen: ":1984"
-  username: hannescloud
-  password: ${Go2Rtc__ApiPassword}
 
 rtsp:
   # Only inside the compose network: the proxy records clips from here. Not published.

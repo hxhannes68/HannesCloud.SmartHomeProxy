@@ -103,6 +103,13 @@ static void AddCamera(WebApplicationBuilder builder)
         });
     builder.Services.AddHostedService<CameraEventWorker>();
 
+    // Live view signalling arrives over NATS, so it needs the NATS connection too.
+    builder.Services.AddHttpClient(nameof(CameraLiveResponder), client => client.Timeout = TimeSpan.FromSeconds(10));
+    if (!string.IsNullOrEmpty(builder.Configuration["Nats:Url"]))
+    {
+        builder.Services.AddHostedService<CameraLiveResponder>();
+    }
+
     // Always registered; it does nothing without a record stream.
     builder.Services.AddSingleton<ClipRecorder>();
     if (string.IsNullOrEmpty(builder.Configuration["Camera:RecordStreamUrl"]))

@@ -33,8 +33,6 @@ services:
     env_file:
       - secrets.env
     ports:
-      # API with basic auth; the SmartHome service reaches it over Tailscale for signalling.
-      - "1984:1984"
       # WebRTC media. Forward 8555 TCP+UDP on the router for the live view from outside.
       - "8555:8555/tcp"
       - "8555:8555/udp"
