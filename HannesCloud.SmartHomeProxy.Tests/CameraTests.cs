@@ -1,0 +1,117 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Xml.Linq;
+using HannesCloud.SmartHomeProxy.Camera;
+using Shouldly;
+
+namespace HannesCloud.SmartHomeProxy.Tests;
+
+public class CameraDetectionFilterTests
+{
+    private const string People = "tns1:RuleEngine/MyRuleDetector/PeopleDetect";
+    private static readonly DateTimeOffset T0 = new(2026, 11, 29, 13, 0, 0, TimeSpan.Zero);
+
+    private static CameraDetectionFilter Filter() => new(["PeopleDetect", "Package"], TimeSpan.FromSeconds(30));
+
+    [Fact]
+    public void A_person_appearing_is_reported_once()
+    {
+        var filter = Filter();
+
+        filter.Accept(new OnvifDetection(People, true), T0).ShouldBe("PeopleDetect");
+        filter.Accept(new OnvifDetection(People, true), T0.AddSeconds(1)).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Flickering_detection_stays_quiet_for_the_cooldown()
+    {
+        var filter = Filter();
+        filter.Accept(new OnvifDetection(People, true), T0);
+        filter.Accept(new OnvifDetection(People, false), T0.AddSeconds(5));
+
+        filter.Accept(new OnvifDetection(People, true), T0.AddSeconds(10)).ShouldBeNull();
+        filter.Accept(new OnvifDetection(People, false), T0.AddSeconds(20));
+        filter.Accept(new OnvifDetection(People, true), T0.AddSeconds(31)).ShouldBe("PeopleDetect");
+    }
+
+    [Fact]
+    public void Unconfigured_detections_are_ignored()
+    {
+        Filter().Accept(new OnvifDetection("tns1:RuleEngine/CellMotionDetector/Motion", true), T0).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_person_already_there_when_subscribing_is_not_news()
+    {
+        var filter = Filter();
+        filter.ResetStates([new OnvifDetection(People, true)]);
+
+        filter.Accept(new OnvifDetection(People, true), T0).ShouldBeNull();
+        filter.Accept(new OnvifDetection(People, false), T0.AddSeconds(1));
+        filter.Accept(new OnvifDetection(People, true), T0.AddSeconds(2)).ShouldBe("PeopleDetect");
+    }
+}
+
+public class OnvifEventClientTests
+{
+    [Fact]
+    public void Reads_topic_and_state_from_a_reolink_pull_response()
+    {
+        // Shape as the RLC-840A answered PullMessages in the spike, trimmed to two messages.
+        var xml = """
+            <s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:wsnt="http://docs.oasis-open.org/wsn/b-2" xmlns:tt="http://www.onvif.org/ver10/schema">
+              <s:Body><PullMessagesResponse>
+                <wsnt:NotificationMessage>
+                  <wsnt:Topic Dialect="http://www.onvif.org/ver10/tev/topicExpression/ConcreteSet">tns1:RuleEngine/MyRuleDetector/PeopleDetect</wsnt:Topic>
+                  <wsnt:Message><tt:Message UtcTime="2026-11-29T11:14:31Z">
+                    <tt:Source><tt:SimpleItem Name="Source" Value="000"/></tt:Source>
+                    <tt:Data><tt:SimpleItem Name="State" Value="true"/></tt:Data>
+                  </tt:Message></wsnt:Message>
+                </wsnt:NotificationMessage>
+                <wsnt:NotificationMessage>
+                  <wsnt:Topic>tns1:RuleEngine/CellMotionDetector/Motion</wsnt:Topic>
+                  <wsnt:Message><tt:Message>
+                    <tt:Source><tt:SimpleItem Name="Rule" Value="true"/></tt:Source>
+                    <tt:Data><tt:SimpleItem Name="IsMotion" Value="false"/></tt:Data>
+                  </tt:Message></wsnt:Message>
+                </wsnt:NotificationMessage>
+              </PullMessagesResponse></s:Body>
+            </s:Envelope>
+            """;
+
+        var detections = OnvifEventClient.ParseNotifications(XDocument.Parse(xml));
+
+        detections.ShouldBe([
+            new OnvifDetection("tns1:RuleEngine/MyRuleDetector/PeopleDetect", true),
+            // A "true" in the source part must not count — only the data says on or off.
+            new OnvifDetection("tns1:RuleEngine/CellMotionDetector/Motion", false),
+        ]);
+    }
+
+    [Fact]
+    public void Finds_the_event_service_among_the_device_services()
+    {
+        var xml = """
+            <Envelope><Body><GetServicesResponse>
+              <Service><Namespace>http://www.onvif.org/ver10/device/wsdl</Namespace><XAddr>http://cam:8000/onvif/device_service</XAddr></Service>
+              <Service><Namespace>http://www.onvif.org/ver10/events/wsdl</Namespace><XAddr>http://cam:8000/onvif/event_service</XAddr></Service>
+            </GetServicesResponse></Body></Envelope>
+            """;
+
+        OnvifEventClient.FindEventsAddress(XDocument.Parse(xml)).ShouldBe("http://cam:8000/onvif/event_service");
+    }
+
+    [Fact]
+    public void The_password_digest_follows_the_ws_security_formula()
+    {
+        var nonce = Enumerable.Range(1, 16).Select(i => (byte)i).ToArray();
+        var created = new DateTime(2026, 11, 29, 11, 0, 0, DateTimeKind.Utc);
+
+        var header = OnvifEventClient.SecurityHeader("admin", "secret", nonce, created);
+
+        var expected = Convert.ToBase64String(SHA1.HashData([.. nonce, .. Encoding.UTF8.GetBytes("2026-11-29T11:00:00.000Zsecret")]));
+        header.ShouldContain($">{expected}</Password>");
+        header.ShouldContain("<Created xmlns=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">2026-11-29T11:00:00.000Z</Created>");
+        header.ShouldNotContain("secret<");
+    }
+}

@@ -1,4 +1,5 @@
 using HannesCloud.SmartHomeProxy;
+using HannesCloud.SmartHomeProxy.Camera;
 using HannesCloud.SmartHomeProxy.Cloud;
 using HannesCloud.SmartHomeProxy.HomeAssistant;
 using HannesCloud.SmartHomeProxy.LocalSensors;
@@ -48,6 +49,7 @@ if (!string.IsNullOrEmpty(cloudBaseUrl))
         client.Timeout = TimeSpan.FromSeconds(15);
     });
     builder.Services.AddSingleton<Auth0TokenProvider>();
+    AddCamera(builder);
 }
 else
 {
@@ -78,4 +80,25 @@ catch (Exception ex)
 finally
 {
     await Log.CloseAndFlushAsync();
+}
+
+// The front door camera: only when a host is configured, and only alongside the cloud
+// client it reports to.
+static void AddCamera(WebApplicationBuilder builder)
+{
+    builder.Services.Configure<CameraOptions>(builder.Configuration.GetSection("Camera"));
+    if (string.IsNullOrEmpty(builder.Configuration["Camera:Host"]))
+    {
+        Log.Information("Camera:Host not configured — camera events off");
+        return;
+    }
+
+    builder.Services.AddHttpClient<OnvifEventClient>(client => client.Timeout = TimeSpan.FromSeconds(20));
+    builder.Services.AddHttpClient<CameraSnapshotClient>(client => client.Timeout = TimeSpan.FromSeconds(10))
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            // The camera's own self-signed certificate; this client talks to nothing else.
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+        });
+    builder.Services.AddHostedService<CameraEventWorker>();
 }
