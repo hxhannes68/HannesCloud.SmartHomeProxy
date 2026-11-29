@@ -20,7 +20,16 @@ public class CameraOptions
     /// leaves, shadows and headlights trigger it all day. Which of these push is decided in the
     /// cloud's camera settings; all of them are recorded.
     /// </summary>
-    public List<string> Topics { get; set; } = ["PeopleDetect", "Package", "Visitor", "DogCatDetect", "VehicleDetect"];
+    /// <remarks>
+    /// Starts empty: the configuration binder appends to a list it finds filled, which listed
+    /// every topic twice. <see cref="EffectiveTopics" /> falls back to the defaults.
+    /// </remarks>
+    public List<string> Topics { get; set; } = [];
+
+    public static readonly IReadOnlyList<string> DefaultTopics =
+        ["PeopleDetect", "Package", "Visitor", "DogCatDetect", "VehicleDetect"];
+
+    public IReadOnlyList<string> EffectiveTopics => this.Topics.Count > 0 ? this.Topics.Distinct().ToList() : DefaultTopics;
 
     /// <summary>How long one detection type stays quiet after it was forwarded.</summary>
     public int CooldownSeconds { get; set; } = 30;

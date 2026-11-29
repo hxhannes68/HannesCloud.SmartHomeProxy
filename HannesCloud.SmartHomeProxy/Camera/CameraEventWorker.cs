@@ -21,12 +21,12 @@ public class CameraEventWorker(
     private static readonly TimeSpan RenewEvery = TimeSpan.FromSeconds(60);
 
     private readonly CameraDetectionFilter filter = new(
-        options.Value.Topics, TimeSpan.FromSeconds(options.Value.CooldownSeconds));
+        options.Value.EffectiveTopics, TimeSpan.FromSeconds(options.Value.CooldownSeconds));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("Camera {Name}: listening for {Topics}", options.Value.Name,
-            string.Join(", ", options.Value.Topics));
+            string.Join(", ", options.Value.EffectiveTopics));
 
         while (!stoppingToken.IsCancellationRequested)
         {

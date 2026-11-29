@@ -150,3 +150,23 @@ public class ClipWindowTests
         ClipWindow.Select([Segment(0)], T0, T0.AddSeconds(10)).ShouldBeEmpty();
     }
 }
+
+public class CameraOptionsTests
+{
+    [Fact]
+    public void Configured_topics_are_listed_once()
+    {
+        var config = Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder(),new Dictionary<string, string?>
+            {
+                ["Camera:Topics:0"] = "PeopleDetect",
+                ["Camera:Topics:1"] = "Package",
+            })
+            .Build();
+        var options = new CameraOptions();
+        Microsoft.Extensions.Configuration.ConfigurationBinder.Bind(config.GetSection("Camera"), options);
+
+        options.EffectiveTopics.ShouldBe(["PeopleDetect", "Package"]);
+        new CameraOptions().EffectiveTopics.ShouldBe(CameraOptions.DefaultTopics);
+    }
+}
