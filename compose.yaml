@@ -21,3 +21,22 @@ services:
     volumes:
       # Serilog's rolling files, kept across rebuilds.
       - ./logs:/app/logs
+    depends_on:
+      - go2rtc
+
+  # Live view, talk-back and the stream the clips are recorded from (see go2rtc/go2rtc.yaml).
+  go2rtc:
+    image: alexxit/go2rtc:1.9.15
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Berlin
+    env_file:
+      # Only the camera login, the LAN address and the API password — not the proxy's
+      # secrets.env with Home Assistant, Auth0 and NATS credentials.
+      - go2rtc.env
+    ports:
+      # WebRTC media. Forward 8555 TCP+UDP on the router for the live view from outside.
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+    volumes:
+      - ./go2rtc/go2rtc.yaml:/config/go2rtc.yaml:ro

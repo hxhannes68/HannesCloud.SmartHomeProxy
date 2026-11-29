@@ -1,0 +1,34 @@
+# go2rtc next to the proxy on the Mac mini: turns the camera's RTSP into WebRTC for the live
+# view (with sound and talk-back) and serves the stream the proxy records clips from, so the
+# camera only ever sees one connection per stream. Values come from go2rtc.env, which holds
+# only what go2rtc needs — never the proxy's secrets.env.
+api:
+  # Only inside the compose network: the proxy hands it the live view's WebRTC offers, which
+  # reach the proxy over NATS. Login, and nothing but /api/webrtc: /api/config would show the
+  # camera password, /api/streams would let anyone add exec: sources.
+  listen: ":1984"
+  username: proxy
+  password: ${Go2Rtc__ApiPassword}
+  allow_paths: [/api/webrtc]
+
+rtsp:
+  # Only inside the compose network: the proxy records clips from here. Not published.
+  listen: ":8554"
+
+webrtc:
+  listen: ":8555"
+  candidates:
+    # The Mac mini's LAN address, for phones on the home Wi-Fi.
+    - ${Go2Rtc__LanIp}:8555
+    # The public address, found via STUN, for phones outside; needs 8555 forwarded on the router.
+    - stun:8555
+
+streams:
+  # Main stream (2304×1296 H.264): HD live view and the recorded clips.
+  door:
+    - rtsp://${Camera__Username:admin}:${Camera__Password}@${Camera__Host}:554/Preview_01_main
+  # Sub stream for the normal live view. The RTSP source also carries the camera's audio
+  # backchannel (PCMU), which is what talk-back goes through; ffmpeg adds Opus for WebRTC.
+  door_sub:
+    - rtsp://${Camera__Username:admin}:${Camera__Password}@${Camera__Host}:554/Preview_01_sub
+    - ffmpeg:door_sub#audio=opus
